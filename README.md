@@ -136,21 +136,41 @@ Design decisions:
 
 The workflow was validated locally with `actionlint` 1.7.12 (no findings) before the first push.
 
-Observed first run ([run #1](https://github.com/ishimwejeanluc/devops-intern-final/actions/runs/51282035781), push to `feature/devops-pipeline`):
+Observed runs:
 
 ```text
-Lint (ShellCheck + Hadolint): success
-Build image: success
-Test container: success
-Publish to GHCR: skipped      # expected: not a push to main
+run #3  push feature/devops-pipeline (24b345f)  lint ✅  build ✅  test ✅  publish skipped (not main)
+run #4  pull_request #1                         lint ✅  build ✅  test ✅  publish skipped (not a push)
+run #5  push main, merge of PR #1 (4441214)    lint ✅  build ✅  test ✅  publish ✅
 ```
+
+Run #5: https://github.com/ishimwejeanluc/devops-intern-final/actions/runs/51338370267
+
+### Published image
+
+The package is public, so it can be pulled without logging in. That is what Nomad does in the next phase:
+
+```bash
+docker pull ghcr.io/ishimwejeanluc/devops-intern-final:latest
+```
+
+Observed result (pulled with an empty Docker config, i.e. anonymous):
+
+```text
+ghcr.io/ishimwejeanluc/devops-intern-final:latest 18.8MB
+revision label: 44412146f97e1adafe7046f3a4b0de8a20ff574e  user: 101:101
+[2026-12-23T13:03:14Z] HEALTHY: HTTP 200 in 0.025891s
+<dd><code id="build-sha">44412146f97e1adafe7046f3a4b0de8a20ff574e</code></dd>
+```
+
+The page, the OCI revision label and the image tag all carry the same merge commit SHA, so a running container can be traced back to the exact commit that built it.
 
 ## Progress
 
 - [x] Phase 1: Repository initialization
 - [x] Phase 2: NGINX application and Docker
 - [x] Phase 3: Linux shell scripting
-- [ ] Phase 4: GitHub Actions CI/CD
+- [x] Phase 4: GitHub Actions CI/CD
 - [ ] Phase 5: Nomad deployment
 - [ ] Phase 6: Loki log aggregation
 - [ ] Phase 7: Documentation
