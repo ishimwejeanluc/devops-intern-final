@@ -44,3 +44,33 @@ footer{
     background:#222;
     color:white;
 }
+/* Added for the assessment: name, date and build identifier panel. */
+.build-info{
+    display:flex;
+    justify-content:center;
+    margin:40px 40px 0;
+}
+
+.build-info dl{
+    display:grid;
+    grid-template-columns:max-content auto;
+    gap:8px 24px;
+    background:white;
+    padding:20px 30px;
+    border-radius:10px;
+    box-shadow:0 0 10px rgba(0,0,0,.15);
+}
+
+.build-info dt{
+    font-weight:bold;
+    color:#0077cc;
+}
+
+.build-info code{
+    font-family:Menlo, Consolas, monospace;
+    word-break:break-all;
+}
+
+footer a{
+    color:#8cc8ff;
+}

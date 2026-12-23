@@ -15,7 +15,7 @@ RUN rm -f /etc/nginx/conf.d/default.conf
 
 # Copy the site and stamp the build identifier into the page. Files stay
 # root-owned: the server only needs read access to its content.
-COPY index.html /usr/share/nginx/html/index.html
+COPY index.html style.css /usr/share/nginx/html/
 RUN sed -i "s/__BUILD_SHA__/${BUILD_SHA}/" /usr/share/nginx/html/index.html
 
 # Drop root: everything from here on, including the running server, runs as

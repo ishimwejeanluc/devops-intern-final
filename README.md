@@ -23,11 +23,24 @@ Source Code → GitHub Actions → Docker Image → GHCR → Nomad → NGINX App
 | `monitoring/` | Loki, Promtail and Grafana configuration |
 | `docs/screenshots/` | Evidence screenshots (Grafana Explore, etc.) |
 
+## Reference application
+
+The app is vendored from [Vinitparmar03/Kubernetes_nginx_static_web](https://github.com/Vinitparmar03/Kubernetes_nginx_static_web) at commit `c09d6d0b84223d49e26c27faf1d6e9aa4f6baca2`. It is MIT licensed, and its license is kept in [`app/LICENSE`](app/LICENSE). The upstream project ships a Dockerfile, a static `index.html`/`style.css` and a Kubernetes Deployment and Service.
+
+| Upstream | This repository |
+|---|---|
+| `FROM nginx:alpine` (unpinned), runs as root on port 80, `COPY .` of the whole context | `app/Dockerfile`: pinned `nginx:1.30.9-alpine-slim`, UID 101, port 8080, `HEALTHCHECK`, explicit `COPY` |
+| Default NGINX config | `app/nginx.conf`: `/healthz`, JSON access logs, non-root paths |
+| `index.html`: generic page | Adds name, assessment date and the `BUILD_SHA` build identifier, and credits upstream |
+| `k8s/nginx_deployment.yml` | Replaced by the Nomad job `nomad/nginx-app.nomad.hcl` (Phase 5) |
+
+The Git history shows this: `chore: vendor reference nginx app from upstream` imports the files unchanged, and the following commits adapt them.
+
 ## NGINX application and Docker image
 
 | File | Purpose |
 |---|---|
-| `app/index.html` | Static page showing name, assessment date and build identifier |
+| `app/index.html`, `app/style.css` | Static page (vendored, adapted) showing name, assessment date and build identifier |
 | `app/nginx.conf` | Main NGINX config: port 8080, `/healthz`, JSON access logs, non-root paths |
 | `app/Dockerfile` | Image based on pinned `nginx:1.30.9-alpine-slim` (build context: `app/`) |
 | `app/.dockerignore` | Limits the build context to the files the image needs |

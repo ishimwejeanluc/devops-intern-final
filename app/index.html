@@ -3,15 +3,26 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Kubernetes Website</title>
+    <title>DevOps Intern Final Assessment</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
     <header>
-        <h1>Welcome to My Kubernetes Project</h1>
-        <p>Hosted using Nginx + Docker + Kubernetes</p>
+        <h1>DevOps Intern Final Assessment</h1>
+        <p>Hosted using Nginx + Docker + Nomad</p>
     </header>
+
+    <section class="build-info">
+        <dl>
+            <dt>Name</dt>
+            <dd>Ishimwe Jean Luc</dd>
+            <dt>Assessment date</dt>
+            <dd>2026-12-23</dd>
+            <dt>Build</dt>
+            <dd><code id="build-sha">__BUILD_SHA__</code></dd>
+        </dl>
+    </section>
 
     <section class="container">
         <div class="card">
@@ -25,13 +36,13 @@
         </div>
 
         <div class="card">
-            <h2>Kubernetes</h2>
-            <p>Managing deployments and scaling.</p>
+            <h2>Nomad</h2>
+            <p>Managing deployments and rolling updates.</p>
         </div>
     </section>
 
     <footer>
-        <p>Built by Vinit Kumar Parmar</p>
+        <p>Based on <a href="https://github.com/Vinitparmar03/Kubernetes_nginx_static_web">Kubernetes_nginx_static_web</a> by Vinit Kumar Parmar (MIT License)</p>
     </footer>
 
 </body>
