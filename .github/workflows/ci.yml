@@ -39,8 +39,8 @@ jobs:
           docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.12.0 \
             --severity=style scripts/*.sh
 
-      - name: Hadolint Dockerfile
-        run: docker run --rm -i hadolint/hadolint:v2.17.0 hadolint - < Dockerfile
+      - name: Hadolint app/Dockerfile
+        run: docker run --rm -i hadolint/hadolint:v2.17.0 hadolint - < app/Dockerfile
 
   build:
     name: Build image
@@ -55,7 +55,7 @@ jobs:
         run: |
           docker build \
             --build-arg BUILD_SHA="${GITHUB_SHA}" \
-            -t "${LOCAL_IMAGE}:${GITHUB_SHA}" .
+            -t "${LOCAL_IMAGE}:${GITHUB_SHA}" app/
 
       - name: Check image size is below 60 MB
         run: |

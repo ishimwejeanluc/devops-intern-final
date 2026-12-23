@@ -29,8 +29,8 @@ Source Code → GitHub Actions → Docker Image → GHCR → Nomad → NGINX App
 |---|---|
 | `app/index.html` | Static page showing name, assessment date and build identifier |
 | `app/nginx.conf` | Main NGINX config: port 8080, `/healthz`, JSON access logs, non-root paths |
-| `Dockerfile` | Image based on pinned `nginx:1.30.9-alpine-slim` |
-| `.dockerignore` | Limits the build context to `Dockerfile` and `app/` |
+| `app/Dockerfile` | Image based on pinned `nginx:1.30.9-alpine-slim` (build context: `app/`) |
+| `app/.dockerignore` | Limits the build context to the files the image needs |
 
 Key decisions:
 
@@ -43,7 +43,7 @@ Key decisions:
 Build and run locally:
 
 ```bash
-docker build --build-arg BUILD_SHA="$(git rev-parse HEAD)" -t devops-intern-final:local .
+docker build --build-arg BUILD_SHA="$(git rev-parse HEAD)" -t devops-intern-final:local app/
 docker run -d --name nginx-app -p 8080:8080 devops-intern-final:local
 curl -i http://localhost:8080/healthz
 ```
@@ -121,7 +121,7 @@ lint ──► build ──► test ──► publish (push to main only)
 
 | Job | What it does |
 |---|---|
-| `lint` | Runs ShellCheck (`koalaman/shellcheck:v0.12.0`) on `scripts/*.sh` and Hadolint (`hadolint/hadolint:v2.17.0`) on the `Dockerfile` |
+| `lint` | Runs ShellCheck (`koalaman/shellcheck:v0.12.0`) on `scripts/*.sh` and Hadolint (`hadolint/hadolint:v2.17.0`) on `app/Dockerfile` |
 | `build` | Builds the image with `BUILD_SHA=$GITHUB_SHA`, fails if the image is 60 MB or larger, and exports it with `docker save` as a workflow artifact |
 | `test` | Loads that same artifact, starts the container, waits for Docker's health status to be `healthy`, then checks: `healthcheck.sh` on `/` and `/healthz`, a 404 returning exit code 1, the commit SHA on the page, and a non-root UID. It also runs `sysinfo.sh` on the runner |
 | `publish` | Logs in to `ghcr.io` with `GITHUB_TOKEN` and pushes `ghcr.io/ishimwejeanluc/devops-intern-final:<sha>` and `:latest` |

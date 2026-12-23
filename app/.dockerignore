@@ -1,0 +1,4 @@
+# The build context is app/. Send only the files the image needs.
+*
+!nginx.conf
+!index.html

@@ -10,12 +10,12 @@ LABEL org.opencontainers.image.title="devops-intern-final" \
       org.opencontainers.image.revision="${BUILD_SHA}"
 
 # Replace the main config and remove the default server (it listens on port 80).
-COPY app/nginx.conf /etc/nginx/nginx.conf
+COPY nginx.conf /etc/nginx/nginx.conf
 RUN rm -f /etc/nginx/conf.d/default.conf
 
 # Copy the site and stamp the build identifier into the page. Files stay
 # root-owned: the server only needs read access to its content.
-COPY app/index.html /usr/share/nginx/html/index.html
+COPY index.html /usr/share/nginx/html/index.html
 RUN sed -i "s/__BUILD_SHA__/${BUILD_SHA}/" /usr/share/nginx/html/index.html
 
 # Drop root: everything from here on, including the running server, runs as
