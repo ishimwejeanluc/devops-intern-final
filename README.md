@@ -1,5 +1,7 @@
 # devops-intern-final
 
+[![CI](https://github.com/ishimwejeanluc/devops-intern-final/actions/workflows/ci.yml/badge.svg)](https://github.com/ishimwejeanluc/devops-intern-final/actions/workflows/ci.yml)
+
 End-to-end deployment pipeline for a containerized NGINX web application.
 
 > Work in progress: this README is updated at the end of each phase.
@@ -108,6 +110,40 @@ $ scripts/healthcheck.sh localhost:8080
 ```
 
 `sysinfo.sh` was run on macOS 12 (the `sysctl`/`vm_stat` memory path, Docker running) and in an `ubuntu:24.04` container (the `/proc/meminfo` path, Docker reported as "not installed"). Both exited 0.
+
+## CI/CD pipeline (GitHub Actions)
+
+Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+
+```
+lint ──► build ──► test ──► publish (push to main only)
+```
+
+| Job | What it does |
+|---|---|
+| `lint` | Runs ShellCheck (`koalaman/shellcheck:v0.12.0`) on `scripts/*.sh` and Hadolint (`hadolint/hadolint:v2.17.0`) on the `Dockerfile` |
+| `build` | Builds the image with `BUILD_SHA=$GITHUB_SHA`, fails if the image is 60 MB or larger, and exports it with `docker save` as a workflow artifact |
+| `test` | Loads that same artifact, starts the container, waits for Docker's health status to be `healthy`, then checks: `healthcheck.sh` on `/` and `/healthz`, a 404 returning exit code 1, the commit SHA on the page, and a non-root UID. It also runs `sysinfo.sh` on the runner |
+| `publish` | Logs in to `ghcr.io` with `GITHUB_TOKEN` and pushes `ghcr.io/ishimwejeanluc/devops-intern-final:<sha>` and `:latest` |
+
+Design decisions:
+
+- **Build once, promote the same image.** `test` and `publish` both use the image archive produced by `build`. The image pushed to GHCR is the exact image that was tested, not a rebuild.
+- **Publish only on push to `main`.** The `publish` job has `if: github.event_name == 'push' && github.ref == 'refs/heads/main'`. Pull requests and feature branches stop after `test`.
+- **Least privilege.** The workflow default is `permissions: contents: read`. Only the `publish` job is granted `packages: write`. No personal access tokens or stored secrets are used: the built-in `GITHUB_TOKEN` is enough for GHCR.
+- **Pinned dependencies.** Third-party actions are pinned to full commit SHAs, with the version in a comment. A tag can be moved to different code, but a SHA cannot. The linter images use the same versions as the local toolchain.
+- **Other details.** `concurrency` cancels superseded runs on the same branch. Each job has a `timeout-minutes`, and container logs are printed when a test fails.
+
+The workflow was validated locally with `actionlint` 1.7.12 (no findings) before the first push.
+
+Observed first run ([run #1](https://github.com/ishimwejeanluc/devops-intern-final/actions/runs/51282035781), push to `feature/devops-pipeline`):
+
+```text
+Lint (ShellCheck + Hadolint): success
+Build image: success
+Test container: success
+Publish to GHCR: skipped      # expected: not a push to main
+```
 
 ## Progress
 
