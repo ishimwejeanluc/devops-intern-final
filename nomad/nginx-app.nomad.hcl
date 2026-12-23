@@ -108,6 +108,12 @@ job "nginx-app" {
       config {
         image = "${var.image_repo}:${var.image_tag}"
         ports = ["http"]
+
+        # Docker label used by Promtail (monitoring/promtail-config.yaml)
+        # to find this container and to set the "service" log label.
+        labels {
+          service = "nginx-app"
+        }
       }
 
       resources {
