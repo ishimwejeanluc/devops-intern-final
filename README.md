@@ -90,21 +90,29 @@ uid=101(nginx) gid=101(nginx) groups=101(nginx)
 
 The request timeout is set by `HEALTHCHECK_TIMEOUT` (default 5 seconds).
 
-### Why bash and not `/bin/sh`
+### POSIX compliance and `pipefail`
 
-Both scripts start with `#!/usr/bin/env bash` and `set -euo pipefail`. `pipefail` was only added to POSIX in the 2024 edition, and many `/bin/sh` implementations do not support it yet. I tested this locally:
+The assessment asks for POSIX-compliant scripts that start with `set -euo pipefail`. These two requirements conflict on some systems:
 
-```text
-ubuntu:24.04   dash 0.5.12-6ubuntu5   sh: pipefail FAILS (sh: 1: set: Illegal option -o pipefail)
-alpine:3.22    BusyBox v1.37.0        sh: pipefail OK
-```
+- `set -o pipefail` was only added to POSIX in the 2024 edition, and some `/bin/sh` implementations do not support it yet. I tested this locally:
 
-Ubuntu 24.04 is the GitHub Actions runner OS, so a `#!/bin/sh` script with `set -euo pipefail` would crash there on line 2. The scripts therefore target bash, which is available on the runner and on macOS. They mostly use POSIX-style syntax, but they are **not** claimed to be portable POSIX `sh`.
+  ```text
+  ubuntu:24.04   dash 0.5.12-6ubuntu5   sh: pipefail FAILS (sh: 1: set: Illegal option -o pipefail)
+  alpine:3.22    BusyBox v1.37.0        sh: pipefail OK
+  ```
+
+- Ubuntu 24.04 is the GitHub Actions runner OS. A `#!/bin/sh` script with `set -euo pipefail` would crash there on line 2.
+
+How it is handled:
+
+1. **The script bodies are POSIX sh.** They use no bash-only features (no `local`, `[[ ]]`, arrays or `${var,,}`). This is enforced with `shellcheck --shell=sh`, locally and in CI.
+2. **The interpreter is bash** (`#!/usr/bin/env bash`), because bash supports `pipefail` everywhere the scripts run: the CI runner, macOS and typical Linux hosts.
+3. **Verified under a non-bash shell.** Both scripts were also run with BusyBox `sh` in `alpine:3.22` (no bash installed) against the running container. The exit codes were the same: 0 for 200, 1 for 404, 2 for unreachable.
 
 ### Verification
 
 ```bash
-shellcheck --severity=style scripts/*.sh    # ShellCheck 0.12.0: no findings
+shellcheck --shell=sh --severity=style scripts/*.sh   # ShellCheck 0.12.0, POSIX sh rules: no findings
 git ls-files -s scripts/                    # both scripts tracked as 100755 (executable)
 ```
 

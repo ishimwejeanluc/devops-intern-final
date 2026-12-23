@@ -15,8 +15,10 @@
 # Environment:
 #   HEALTHCHECK_TIMEOUT  seconds before the request is abandoned (default 5)
 #
-# Shell note: targets bash because "set -o pipefail" is not supported by
-# every /bin/sh (e.g. dash 0.5.12 on Ubuntu 24.04).
+# Shell note: the script body uses only POSIX sh features (checked with
+# "shellcheck --shell=sh"). The interpreter is bash because
+# "set -o pipefail", only standardised in POSIX.1-2024, is still rejected
+# by some /bin/sh implementations (e.g. dash 0.5.12 on Ubuntu 24.04).
 
 set -euo pipefail
 
