@@ -32,7 +32,7 @@ The app is vendored from [Vinitparmar03/Kubernetes_nginx_static_web](https://git
 | `FROM nginx:alpine` (unpinned), runs as root on port 80, `COPY .` of the whole context | `app/Dockerfile`: pinned `nginx:1.30.9-alpine-slim`, UID 101, port 8080, `HEALTHCHECK`, explicit `COPY` |
 | Default NGINX config | `app/nginx.conf`: `/healthz`, JSON access logs, non-root paths |
 | `index.html`: generic page | Adds name, assessment date and the `BUILD_SHA` build identifier, and credits upstream |
-| `k8s/nginx_deployment.yml` | Replaced by the Nomad job `nomad/nginx-app.nomad.hcl` (Phase 5) |
+| `k8s/nginx_deployment.yml` | Replaced by the Nomad job [`nomad/nginx-app.nomad.hcl`](nomad/nginx-app.nomad.hcl) |
 
 The Git history shows this: `chore: vendor reference nginx app from upstream` imports the files unchanged, and the following commits adapt them.
 
@@ -186,13 +186,136 @@ revision label: 44412146f97e1adafe7046f3a4b0de8a20ff574e  user: 101:101
 
 The page, the OCI revision label and the image tag all carry the same merge commit SHA, so a running container can be traced back to the exact commit that built it.
 
+## Nomad deployment
+
+Job file: [`nomad/nginx-app.nomad.hcl`](nomad/nginx-app.nomad.hcl). It replaces the upstream Kubernetes manifest.
+
+### Local cluster
+
+Nomad 2.1.1 and Consul 2.1.1 were installed from the official HashiCorp precompiled binaries (releases.hashicorp.com, `darwin_amd64`), with SHA256 checksums checked against the published `SHA256SUMS`. Both run as single-node dev agents:
+
+```bash
+consul agent -dev -client=127.0.0.1 -bind=127.0.0.1 -node=dev-mac
+nomad agent -dev -bind=127.0.0.1 -network-interface=lo0 -consul-address=127.0.0.1:8500
+```
+
+Nomad's Docker driver uses `/var/run/docker.sock`, which OrbStack links to its Docker engine, so no extra driver configuration is needed. `nomad node status -verbose` reported `driver.docker.version = 26.1.4` and `consul.version = 2.1.1`.
+
+### Job design
+
+| Requirement | Implementation |
+|---|---|
+| Service job, one group, one Docker task | `type = "service"`, group `web`, task `nginx` with `driver = "docker"` |
+| Image from GHCR by tag, parameterised | `image = "${var.image_repo}:${var.image_tag}"`. `image_tag` defaults to the SHA published from `main`, and `latest` or an empty value is rejected |
+| 100 MHz CPU, 64 MB memory | `resources { cpu = 100, memory = 64 }`. Observed usage is about 3.8 MiB, so no deviation is needed |
+| Dynamic port `http` → 8080 | `network { port "http" { to = 8080 } }` |
+| Consul service and HTTP check | Service `nginx-app`, check `GET /healthz` with `interval = "10s"` and `timeout = "2s"` |
+| Rolling update | `max_parallel = 1`, `min_healthy_time = "10s"`, `healthy_deadline = "2m"`, `auto_revert = true`, plus `canary = 1`, `auto_promote = true` and `progress_deadline = "3m"` (see below) |
+| Restart policy | 2 attempts in 30m, 15s delay, then `mode = "fail"` to hand over to rescheduling |
+| Reschedule policy | Exponential back-off from 30s to 10m, unlimited |
+| Graceful shutdown | `shutdown_delay = "5s"`: deregister from Consul before stopping the container |
+
+**Why a canary.** With `count = 1`, a plain rolling update stops the only allocation before starting its replacement. In the first auto-revert test (without a canary), `/healthz` on the running allocation returned `000` as soon as a bad version was submitted. With `canary = 1` and `auto_promote = true`, the new version runs next to the old one, and the old allocation is only stopped after the new one is healthy.
+
+**Why `progress_deadline = "3m"`.** `healthy_deadline` applies to each allocation. A failing allocation is rescheduled, and the *deployment* only fails, triggering `auto_revert`, when `progress_deadline` expires. With the default 10m the revert started after about 10 minutes. With 3m it started after about 3 minutes.
+
+### Commands and observed output
+
+```text
+$ nomad job validate nomad/nginx-app.nomad.hcl
+Job validation successful
+
+$ nomad job validate -var image_tag=latest nomad/nginx-app.nomad.hcl
+:0,0-0: Invalid value for cmd variable; The image_tag must be a commit SHA published by CI, not "latest" or empty.
+
+$ nomad job plan nomad/nginx-app.nomad.hcl          # first submission
++ Job: "nginx-app"
++ Task Group: "web" (1 create)
+  + Task: "nginx" (forces create)
+
+Scheduler dry-run:
+- All tasks successfully allocated.
+
+$ nomad job run nomad/nginx-app.nomad.hcl           # first submission (excerpt)
+==> 2026-12-23T15:38:35+02:00: Monitoring evaluation "4dd96395"
+    2026-12-23T15:38:35+02:00: Allocation "26549ef6" created: node "db92f4fd", group "web"
+==> 2026-12-23T15:38:35+02:00: Monitoring deployment "aad082d5"
+2026-12-23T15:38:54+02:00
+ID          = aad082d5
+Job ID      = nginx-app
+Job Version = 0
+Status      = successful
+Description = Deployment completed successfully
+
+Deployed
+Task Group  Auto Revert  Desired  Placed  Healthy  Unhealthy  Progress Deadline
+web         true         1        1       1        0          2026-12-23T15:48:53+02:00
+```
+
+Final state after the update-policy change and the auto-revert test:
+
+```text
+$ nomad job status nginx-app
+ID            = nginx-app
+Type          = service
+Status        = running
+
+Latest Deployment
+ID          = 4637888d
+Status      = successful
+Description = Deployment completed successfully
+
+Deployed
+Task Group  Auto Revert  Desired  Placed  Healthy  Unhealthy  Progress Deadline
+web         true         1        1       1        0          2026-12-23T18:06:01+02:00
+
+Allocations
+ID        Node ID   Task Group  Version  Desired  Status   Created     Modified
+955e5a34  db92f4fd  web         4        stop     failed   6m1s ago    4m24s ago
+7239c4cc  db92f4fd  web         4        stop     failed   7m24s ago   6m1s ago
+4eb2fb19  db92f4fd  web         5        run      running  56m35s ago  4m12s ago
+
+$ nomad alloc status 4eb2fb19          # excerpt
+Client Status       = running
+Deployment Health   = healthy
+*http  yes      127.0.0.1:23951 -> 8080
+CPU        Memory          Disk
+0/100 MHz  3.8 MiB/64 MiB  300 MiB
+
+$ curl -s http://127.0.0.1:8500/v1/health/checks/nginx-app | jq -r '.[] | "\(.Name): \(.Status) | \(.Output)"'
+nginx-app-healthz: passing | HTTP GET http://127.0.0.1:23951/healthz: 200 OK Output: ok
+```
+
+### Auto-revert test
+
+A tag that does not exist in GHCR was deployed while `/healthz` on the running allocation was polled every 5 seconds:
+
+```bash
+nomad job run -detach -var image_tag=0000000000000000000000000000000000000000 nomad/nginx-app.nomad.hcl
+```
+
+```text
++  3s  latest deployment: running     old alloc /healthz: 200
++100s  latest deployment: running     old alloc /healthz: 200
++194s  latest deployment: successful  old alloc /healthz: 200
+availability during the bad rollout: 77/77 checks returned 200
+
+$ nomad job deployments nginx-app
+ID        Job ID     Job Version  Status      Description
+4637888d  nginx-app  5            successful  Deployment completed successfully
+3465a4f3  nginx-app  4            failed      Failed due to progress deadline - rolling back to job version 3
+4583242c  nginx-app  3            successful  Deployment completed successfully
+```
+
+Version 4 (the bad tag) never became healthy. The deployment failed at the progress deadline, Nomad rolled back to version 3 (creating version 5), and the original allocation served traffic throughout.
+
 ## Progress
 
 - [x] Phase 1: Repository initialization
 - [x] Phase 2: NGINX application and Docker
 - [x] Phase 3: Linux shell scripting
 - [x] Phase 4: GitHub Actions CI/CD
-- [ ] Phase 5: Nomad deployment
+- [x] Phase 5: Nomad deployment
 - [ ] Phase 6: Loki log aggregation
 - [ ] Phase 7: Documentation
 - [ ] Phase 8: Pull request and release
