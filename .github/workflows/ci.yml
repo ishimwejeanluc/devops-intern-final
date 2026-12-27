@@ -34,13 +34,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Pinned linter images: same versions as the local toolchain.
-      - name: ShellCheck scripts
+      # --shell=sh checks the scripts against POSIX sh rules, not bash rules.
+      - name: ShellCheck scripts (POSIX sh rules)
         run: |
           docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.12.0 \
-            --severity=style scripts/*.sh
+            --shell=sh --severity=style scripts/*.sh
 
-      - name: Hadolint Dockerfile
-        run: docker run --rm -i hadolint/hadolint:v2.17.0 hadolint - < Dockerfile
+      - name: Hadolint app/Dockerfile
+        run: docker run --rm -i hadolint/hadolint:v2.17.0 hadolint - < app/Dockerfile
 
   build:
     name: Build image
@@ -55,7 +56,7 @@ jobs:
         run: |
           docker build \
             --build-arg BUILD_SHA="${GITHUB_SHA}" \
-            -t "${LOCAL_IMAGE}:${GITHUB_SHA}" .
+            -t "${LOCAL_IMAGE}:${GITHUB_SHA}" app/
 
       - name: Check image size is below 60 MB
         run: |

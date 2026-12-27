@@ -5,9 +5,10 @@
 # Shows: current user and effective UID, hostname, kernel release,
 # ISO-8601 timestamp, disk usage, memory usage and Docker daemon status.
 #
-# Shell note: "set -o pipefail" is not available in every /bin/sh
-# (e.g. dash 0.5.12, the /bin/sh of Ubuntu 24.04, rejects it), so this
-# script targets bash explicitly instead of claiming POSIX sh portability.
+# Shell note: the script body uses only POSIX sh features (checked with
+# "shellcheck --shell=sh"). The interpreter is bash because
+# "set -o pipefail", only standardised in POSIX.1-2024, is still rejected
+# by some /bin/sh implementations (e.g. dash 0.5.12 on Ubuntu 24.04).
 #
 # Usage: scripts/sysinfo.sh
 # Exit codes: 0 = report printed (missing optional tools are reported, not fatal)
@@ -31,10 +32,10 @@ print_memory() {
             }' /proc/meminfo
     elif command -v sysctl >/dev/null 2>&1 && command -v vm_stat >/dev/null 2>&1; then
         # macOS: total from sysctl; free/inactive pages from vm_stat.
-        local total_bytes page_size
-        total_bytes=$(sysctl -n hw.memsize)
-        page_size=$(sysctl -n hw.pagesize)
-        vm_stat | awk -v total="$total_bytes" -v page="$page_size" '
+        # POSIX sh has no "local": prefixed names avoid clashes instead.
+        mem_total_bytes=$(sysctl -n hw.memsize)
+        mem_page_size=$(sysctl -n hw.pagesize)
+        vm_stat | awk -v total="$mem_total_bytes" -v page="$mem_page_size" '
             /^Pages free:/     { gsub(/\./, "", $3); free = $3 }
             /^Pages inactive:/ { gsub(/\./, "", $3); inactive = $3 }
             END {
@@ -53,10 +54,9 @@ print_docker_status() {
         echo "Docker: not installed"
         return
     fi
-    local version
     # "if" keeps a stopped daemon from triggering "set -e".
-    if version=$(docker info --format '{{.ServerVersion}}' 2>/dev/null); then
-        echo "Docker daemon: running (server version ${version})"
+    if docker_version=$(docker info --format '{{.ServerVersion}}' 2>/dev/null); then
+        echo "Docker daemon: running (server version ${docker_version})"
     else
         echo "Docker daemon: NOT running (CLI found at $(command -v docker))"
     fi

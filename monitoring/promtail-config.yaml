@@ -1,0 +1,65 @@
+# Promtail 3.6 - collects the Docker logs of the Nomad-managed nginx-app
+# container and pushes them to Loki.
+#
+# What is collected: the container's stdout/stderr read through the Docker
+# API (docker_sd_configs). Nomad's own allocation log files
+# (alloc/logs/nginx.stdout.N) are NOT read; see loki_setup.md.
+
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0 # gRPC server not needed
+
+# Remembers how far each container's log has been read, so a Promtail
+# restart does not resend old lines. Stored in a Docker volume.
+positions:
+  filename: /var/lib/promtail/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: nginx-app
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 5s
+        # Only containers started by the Nomad job carry this label
+        # (set in nomad/nginx-app.nomad.hcl, task config "labels").
+        filters:
+          - name: label
+            values: ["service=nginx-app"]
+
+    relabel_configs:
+      # job: fixed name of this log source.
+      - target_label: job
+        replacement: nginx-app
+
+      # container: Docker container name without the leading "/",
+      # e.g. nginx-4eb2fb19-b010-caaf-57db-68efd7554a27.
+      - source_labels: ["__meta_docker_container_name"]
+        regex: "/(.*)"
+        target_label: container
+
+      # nomad_alloc_id: added to every container by Nomad's Docker driver.
+      - source_labels: ["__meta_docker_container_label_com_hashicorp_nomad_alloc_id"]
+        target_label: nomad_alloc_id
+
+      # service: the logical service name (same as the Consul service).
+      - source_labels: ["__meta_docker_container_label_service"]
+        target_label: service
+
+      # stream: stdout (access log) or stderr (error log).
+      - source_labels: ["__meta_docker_container_log_stream"]
+        target_label: stream
+
+    # log_type: "access" for NGINX JSON access-log lines, "other" for
+    # everything else on the same streams (e.g. the image's entrypoint
+    # start-up messages, NGINX error log). Without it, "| json" queries over
+    # the whole stream hit JSONParserErr on the plain-text lines.
+    pipeline_stages:
+      - static_labels:
+          log_type: other
+      - match:
+          selector: '{job="nginx-app"} |~ "^\\{"'
+          stages:
+            - static_labels:
+                log_type: access

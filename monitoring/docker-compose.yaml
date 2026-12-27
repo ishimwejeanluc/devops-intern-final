@@ -1,0 +1,72 @@
+# Log aggregation stack: Loki (storage/query), Promtail (collector) and
+# Grafana (UI). Start from the repository root:
+#
+#   docker compose -f monitoring/docker-compose.yaml up -d
+#
+# Ports are bound to 127.0.0.1 only: Grafana has anonymous admin access
+# for this local lab and must not be reachable from the network.
+
+name: monitoring
+
+services:
+  loki:
+    image: grafana/loki:3.6.24
+    command: ["-config.file=/etc/loki/loki-config.yaml"]
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - ./loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki-data:/loki
+    restart: unless-stopped
+
+  promtail:
+    image: grafana/promtail:3.6.11
+    command: ["-config.file=/etc/promtail/promtail-config.yaml"]
+    volumes:
+      - ./promtail-config.yaml:/etc/promtail/promtail-config.yaml:ro
+      - promtail-positions:/var/lib/promtail
+      # Docker API access for container discovery and log reading.
+      # Note: ":ro" only protects the socket file, not the API behind it.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      # Local lab only: no login, anonymous users get the Admin role so
+      # Explore works without credentials (nothing secret in the repo).
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    configs:
+      # Loki data source provisioned at start-up (no manual UI setup).
+      - source: grafana-datasources
+        target: /etc/grafana/provisioning/datasources/datasources.yaml
+    volumes:
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - loki
+    restart: unless-stopped
+
+configs:
+  grafana-datasources:
+    content: |
+      apiVersion: 1
+      datasources:
+        - name: Loki
+          uid: loki
+          type: loki
+          access: proxy
+          url: http://loki:3100
+          isDefault: true
+          editable: false
+
+volumes:
+  loki-data:
+  promtail-positions:
+  grafana-data:
