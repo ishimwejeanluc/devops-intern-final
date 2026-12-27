@@ -88,6 +88,21 @@ What to expect:
 - **`healthcheck.sh`** prints `HEALTHY: HTTP 200` and exits 0. Nomad assigns a dynamic host port, so the command looks it up with `docker port`.
 - **Grafana** needs no login. On its first start it can take about 3 minutes before it answers (see [Troubleshooting](#troubleshooting)).
 
+Verified on 2026-12-27 from a fresh `git clone` of this branch, with the GHCR image removed locally first so Nomad had to pull it:
+
+```text
+$ nomad job run nomad/nginx-app.nomad.hcl          # excerpt
+Job Version = 0
+Status      = successful
+Description = Deployment completed successfully
+
+$ scripts/healthcheck.sh "http://$(docker port "$(docker ps -q --filter label=service=nginx-app)" 8080)/healthz"
+[2026-12-27T09:55:35Z] Checking http://127.0.0.1:30319/healthz (timeout 5s)
+[2026-12-27T09:55:36Z] HEALTHY: HTTP 200 in 0.014377s
+```
+
+Grafana answered after about 90 s, and two test requests that returned 404 were queryable in Loki with their `nomad_alloc_id` label.
+
 To stop everything, run `nomad job stop -purge nginx-app` and `docker compose -f monitoring/docker-compose.yaml down`, then press Ctrl-C in the Nomad and Consul terminals.
 
 ## Repository layout
@@ -469,7 +484,7 @@ Full details are in [`monitoring/loki_setup.md`](monitoring/loki_setup.md): the 
 
 ```bash
 docker compose -f monitoring/docker-compose.yaml up -d
-curl -s http://127.0.0.1:3100/ready    # prints "ready" about 15 s after start
+curl -s http://127.0.0.1:3100/ready    # prints "ready" once the ingester has settled (about 2 minutes in the clean-clone test)
 ```
 
 Every stream carries these labels: `job`, `container`, `nomad_alloc_id`, `service`, `stream` and `log_type`. `log_type` is `access` for nginx JSON lines and `other` for entrypoint output.
@@ -516,8 +531,8 @@ These problems all happened while building this project.
 - **Fix:** a Promtail `match` stage labels lines that start with `{` as `log_type="access"` and everything else as `log_type="other"`. Queries select `log_type="access"`.
 
 **6. Loki and Grafana not ready right after `docker compose up -d`**
-- **Symptom:** on 2026-12-27, `curl http://127.0.0.1:3100/ready` returned `Ingester not ready: waiting for 15s after being ready`, and Grafana returned `000` for about 3 minutes.
-- **Cause:** Loki's ingester waits 15 s before accepting writes. Grafana runs database migrations on first start, which is slow on a busy laptop.
+- **Symptom:** on 2026-12-27, `curl http://127.0.0.1:3100/ready` returned `Ingester not ready: waiting for 15s after being ready` for about 2 minutes after the container started. Grafana returned `000` for about 3 minutes on its first start and for about 90 s on a later start.
+- **Cause:** Loki's ingester only reports ready 15 s after it joins its ring, which took longer on this laptop. Logs pushed in the meantime were still stored and queryable. Grafana runs database migrations on first start, which is slow on a busy laptop.
 - **Fix:** wait and retry. Neither is an error. The Loki image is distroless (it has no shell), so readiness is checked from the host rather than with a Docker `HEALTHCHECK`.
 
 **7. Docker builds failed because the OrbStack disk was full**
