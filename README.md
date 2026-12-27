@@ -309,6 +309,35 @@ ID        Job ID     Job Version  Status      Description
 
 Version 4 (the bad tag) never became healthy. The deployment failed at the progress deadline, Nomad rolled back to version 3 (creating version 5), and the original allocation served traffic throughout.
 
+## Log aggregation (Loki, Promtail, Grafana)
+
+Full details, including the label set, all queries with their results and the problems hit along the way, are in [`monitoring/loki_setup.md`](monitoring/loki_setup.md).
+
+| Component | Image | Role |
+|---|---|---|
+| Loki | `grafana/loki:3.6.24` | Stores logs, on `127.0.0.1:3100` |
+| Promtail | `grafana/promtail:3.6.11` | Finds the Nomad nginx container through the Docker API (label `service=nginx-app`) and ships its stdout/stderr |
+| Grafana | `grafana/grafana:13.4.1` | Explore UI on `127.0.0.1:3000`, with the Loki data source provisioned from the compose file |
+
+```bash
+docker compose -f monitoring/docker-compose.yaml up -d
+curl -s http://127.0.0.1:3100/ready    # prints "ready" (about 15 s after start)
+```
+
+Labels on every stream: `job`, `container`, `nomad_alloc_id`, `service`, `stream` and `log_type` (`access` for nginx JSON lines, `other` for entrypoint output).
+
+Query that isolates non-200 responses:
+
+```logql
+{job="nginx-app", log_type="access"} | json | status != 200
+```
+
+Observed in Grafana Explore on 2026-12-27, after sending 13 requests that returned 200, four that returned 404 and one that returned 405 (`line_format` added for readability):
+
+![Grafana Explore showing the 5 non-200 NGINX requests](docs/screenshots/grafana-explore-non200.png)
+
+Grafana has anonymous admin access and no login form, so no password is committed. This is acceptable only because both ports are bound to `127.0.0.1`.
+
 ## Progress
 
 - [x] Phase 1: Repository initialization
@@ -316,6 +345,6 @@ Version 4 (the bad tag) never became healthy. The deployment failed at the progr
 - [x] Phase 3: Linux shell scripting
 - [x] Phase 4: GitHub Actions CI/CD
 - [x] Phase 5: Nomad deployment
-- [ ] Phase 6: Loki log aggregation
+- [x] Phase 6: Loki log aggregation
 - [ ] Phase 7: Documentation
 - [ ] Phase 8: Pull request and release

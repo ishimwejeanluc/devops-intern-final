@@ -147,7 +147,21 @@ status=405 => 1
 /docker-entrypoint.sh: Configuration complete; ready for start up
 ```
 
-Screenshot of query 1 in Grafana Explore: [`docs/screenshots/grafana-explore-non200.png`](../docs/screenshots/grafana-explore-non200.png)
+## Grafana Explore screenshots
+
+Taken on 2026-12-27 after the stack was restarted and fresh traffic was sent: 13 requests returned 200, four returned 404 (`/missing`, `/admin`, `/nope.html`, `/does-not-exist`) and one returned 405 (`POST /`). Grafana shows exactly the 5 non-200 lines. The common labels row shows `container`, `job=nginx-app` and 8 more labels, including `nomad_alloc_id` and `service`.
+
+Query 1, with `line_format` to render each entry as an access-log line:
+
+```logql
+{job="nginx-app", log_type="access"} | json | status != 200 | line_format `{{.remote_addr}} - - [{{.time}}] "{{.method}} {{.uri}}" {{.status}} {{.body_bytes_sent}} "{{.http_user_agent}}"`
+```
+
+![Grafana Explore: non-200 NGINX requests rendered as access-log lines](../docs/screenshots/grafana-explore-non200.png)
+
+The same 5 lines without `line_format`, showing the raw JSON fields that `| json` parses:
+
+![Grafana Explore: non-200 NGINX requests as raw JSON](../docs/screenshots/grafana-explore-non200-json.png)
 
 ## Problems hit and how they were resolved
 
