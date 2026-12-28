@@ -18,7 +18,7 @@ variable "image_tag" {
   type        = string
   description = "Image tag to deploy: the full 40-character commit SHA published by CI."
   # Merge of PR #1 into main, published by CI run #5.
-  default = "44412146f97e1adafe7046f3a4b0de8a20ff574e"
+  default = "14aba8ffe2fe7dd9f5844205410d129669d84902"
 
   # Nomad only allows plain comparisons in variable validation (functions
   # such as regex() or length() are not available here), so this rule
